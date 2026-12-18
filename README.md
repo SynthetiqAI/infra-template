@@ -23,13 +23,19 @@ Synthetiq organization.
    organization's npm key from the Synthetiq Console.
 2. **Create a service account** in the Synthetiq Console (Settings → Service accounts)
    with the role **CI Provision Apply**.
-3. **[Launch the bootstrap stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/quickcreate?templateURL=https%3A%2F%2Fsynthetiq-public-artifacts.s3.amazonaws.com%2Fbootstrap%2F3.1.1%2Fbootstrap.json&stackName=synthetiq-bootstrap)** in the AWS account (us-east-1). Pick the VPC
-   and three public subnets, enter your GitHub owner, this repo's name and your domain,
-   and create it. It sets the account up for this repo: the GitHub OIDC provider, the
-   `synthetiq-infra-plan` and `synthetiq-infra-apply` roles, and the certificates for
-   your domain. It provisions no Synthetiq infrastructure yet.
+3. **[Launch the bootstrap stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/quickcreate?templateURL=https%3A%2F%2Fsynthetiq-public-artifacts.s3.amazonaws.com%2Fbootstrap%2F3.1.2%2Fbootstrap.json&stackName=synthetiq-bootstrap)** in the AWS account (us-east-1). Pick the VPC
+   and three public subnets, enter your GitHub owner, this repo's name and your apps'
+   subdomain (such as `apps.yourcompany.com`), and create it. It sets the account up for
+   this repo: the GitHub OIDC provider, the `synthetiq-infra-plan` and
+   `synthetiq-infra-apply` roles, the subdomain's Route 53 hosted zone, and its
+   certificates. It provisions no Synthetiq infrastructure yet.
 
-   The link is for CLI 3.1.1, the version `package.json` pins; the stack's roles carry
+   While the stack waits on the certificates, point the subdomain at its zone: copy the
+   four name servers from Route 53 → Hosted zones → your subdomain, and add them as the
+   subdomain's NS records at your DNS provider. The stack finishes once both certificates
+   are issued.
+
+   The link is for CLI 3.1.2, the version `package.json` pins; the stack's roles carry
    exactly the permissions that CLI needs. When you bump the pin later, update the
    stack with the template for the new version:
    `https://synthetiq-public-artifacts.s3.amazonaws.com/bootstrap/<version>/bootstrap.json`.
@@ -41,7 +47,7 @@ Synthetiq organization.
    service account (the subject is printed exactly as your organization sends it), then
    open the pull request.
 6. **Review the plan** on the pull request, and **merge** it to provision. The apply
-   prints the DNS records to create for your domain.
+   writes your apps' DNS records into the hosted zone.
 
 From then on, change `_infra/synthetiq.yaml` in a pull request to see the plan; merge to apply.
 
