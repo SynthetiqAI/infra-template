@@ -3,6 +3,6 @@
   "private": true,
   "description": "Synthetiq BYOI infrastructure config",
   "devDependencies": {
-    "@synthetiq/cli": "2.7.0"
+    "@synthetiq/cli": "3.1.0"
   }
 }
