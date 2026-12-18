@@ -20,6 +20,8 @@ permissions:
 
 jobs:
   infra:
+    # The template repo itself has no config to plan.
+    if: github.repository != 'SynthetiqAI/infra-template'
     # Multiple regions? Give each region its own infra root under
     # <account-id>/<region>/ and matrix over them, then set working-directory
     # below to ${{ matrix.working-directory }} (see README → "Multiple regions"):
@@ -28,11 +30,9 @@ jobs:
     #   matrix:
     #     working-directory: [111122223333/us-east-1, 111122223333/ap-southeast-2]
     uses: SynthetiqAI/infra-workflow/.github/workflows/plan-apply.yml@v1
-    with:
-      # Fill these in (see README):
-      plan-role-arn: arn:aws:iam::111122223333:role/synthetiq-infra-plan
-      apply-role-arn: arn:aws:iam::111122223333:role/synthetiq-infra-apply
-      organization-id: "<your-org-id>"
+    # The AWS account and Synthetiq organization come from _infra/github-ci.json,
+    # which the "Configure Synthetiq" workflow writes. Nothing to fill in here.
+    # with:
       # Uncomment to nest the infra root below the repo root. Point this at the
       # directory holding package.json, .npmrc, and _infra/, and prefix the
       # trigger `paths:` above to match (see README → "Nested layout").

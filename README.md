@@ -7,74 +7,76 @@ your own repo, then follow the steps below. Full background:
 
 ## What's here
 
-- `.github/workflows/synthetiq-infra.yml` — calls the reusable
+- `.github/workflows/synthetiq-infra.yml` — plans on pull requests and applies on merge, through the reusable
   [`SynthetiqAI/infra-workflow`](https://github.com/SynthetiqAI/infra-workflow) workflow.
+- `.github/workflows/synthetiq-configure.yml` — run once to write your config from the bootstrap stack.
 - `package.json` + `.npmrc` — pin `@synthetiq/cli` from the Synthetiq private registry.
-- `_infra/` — your config lives here (created by `synthetiq infra init`).
+- `_infra/` — your config lives here.
 
 ## Setup
 
-1. **Install the CLI lockfile** (so CI's `npm ci` is reproducible):
-   ```bash
-   SYNTHETIQ_NPM_KEY=<your-key> npm install
-   git add package-lock.json && git commit -m "chore: lockfile"
-   ```
-2. **Add the repo secret** `SYNTHETIQ_NPM_KEY` (Settings → Secrets and variables → Actions).
-3. **Create the two AWS roles** trusting GitHub OIDC for this repo:
-   - plan — subject `repo:<owner>/<repo>:pull_request`, policy from `synthetiq infra permissions --stage generate`
-   - apply — subject `repo:<owner>/<repo>:ref:refs/heads/main`, policy from `synthetiq infra permissions --stage provision`
+You need an AWS account for the infrastructure, with access to its console, and a
+Synthetiq organization.
 
-   > **Check which subject your organization sends.** Some GitHub organizations emit
-   > *ID-qualified* subject claims, appending the numeric org and repo ids:
-   > `repo:<owner>@<org-id>/<repo>@<repo-id>:pull_request`. IAM compares the subject
-   > exactly, so a trust built from the plain form is denied with a bare
-   > `Not authorized to perform sts:AssumeRoleWithWebIdentity` — the Actions log never
-   > says a claim comparison is what failed. List **both** forms in the trust policy's
-   > `StringEquals` condition (a list is an OR, and both are exact strings, so this
-   > widens nothing) and the role works whichever form your org sends:
-   >
-   > ```json
-   > "token.actions.githubusercontent.com:sub": [
-   >   "repo:<owner>@<org-id>/<repo>@<repo-id>:pull_request",
-   >   "repo:<owner>/<repo>:pull_request"
-   > ]
-   > ```
-   >
-   > To read the subject your org actually sends, look at the CloudTrail
-   > `AssumeRoleWithWebIdentity` event for the failed attempt — the full presented
-   > subject is in `userIdentity.principalId`.
-4. **Create the Synthetiq service account + trust** for the apply identity:
+1. **Create your repo** from this template (**Use this template**), and add the repo
+   secret `SYNTHETIQ_NPM_KEY` (Settings → Secrets and variables → Actions) with your
+   organization's npm key from the Synthetiq Console.
+2. **Create a service account** in the Synthetiq Console (Settings → Service accounts)
+   with the role **CI Provision Apply**.
+3. **[Launch the bootstrap stack](https://us-east-1.console.aws.amazon.com/cloudformation/home?region=us-east-1#/stacks/quickcreate?templateURL=https%3A%2F%2Fsynthetiq-public-artifacts.s3.amazonaws.com%2Fbootstrap%2F3.1.1%2Fbootstrap.json&stackName=synthetiq-bootstrap)** in the AWS account (us-east-1). Pick the VPC
+   and three public subnets, enter your GitHub owner, this repo's name and your domain,
+   and create it. It sets the account up for this repo: the GitHub OIDC provider, the
+   `synthetiq-infra-plan` and `synthetiq-infra-apply` roles, and the certificates for
+   your domain. It provisions no Synthetiq infrastructure yet.
+
+   The link is for CLI 3.1.1, the version `package.json` pins; the stack's roles carry
+   exactly the permissions that CLI needs. When you bump the pin later, update the
+   stack with the template for the new version:
+   `https://synthetiq-public-artifacts.s3.amazonaws.com/bootstrap/<version>/bootstrap.json`.
+4. **Run Configure Synthetiq** (Actions → Configure Synthetiq → Run workflow) with the
+   AWS account id and your Synthetiq organization id, once the stack is
+   `CREATE_COMPLETE`. It writes `_infra/synthetiq.yaml` and `_infra/github-ci.json` and
+   pushes them on the `synthetiq-config` branch.
+5. **Follow the run's summary:** create the Synthetiq trust policy it names for your
+   service account (the subject is printed exactly as your organization sends it), then
+   open the pull request.
+6. **Review the plan** on the pull request, and **merge** it to provision. The apply
+   prints the DNS records to create for your domain.
+
+From then on, change `_infra/synthetiq.yaml` in a pull request to see the plan; merge to apply.
+
+## Setting up from a terminal instead
+
+If you'd rather not use the bootstrap stack, create the same pieces with the CLI and
+the AWS CLI (see
+[CI Integration](https://www.synthetiq.com/docs/platform-docs/deployments/byoi/ci-integration)):
+
+1. Two AWS roles trusting GitHub OIDC for this repo:
+   - `synthetiq-infra-plan` — subject `repo:<owner>/<repo>:pull_request`, policy from `synthetiq infra permissions --stage generate`
+   - `synthetiq-infra-apply` — subject `repo:<owner>/<repo>:ref:refs/heads/main`, policy from `synthetiq infra permissions --stage provision`
+
+   Some GitHub organizations send *ID-qualified* subjects
+   (`repo:<owner>@<org-id>/<repo>@<repo-id>:…`). IAM compares the subject exactly, so
+   list both forms in the trust policy's condition.
+2. The Synthetiq service account (role **CI Provision Apply**) and a trust for
+   `repo:<owner>/<repo>:ref:refs/heads/main`, plus the ID-qualified form if your
+   organization sends it:
    ```bash
-   synthetiq role list   # id of "CI Provision Apply"
    synthetiq service-account create <name> --role-id <role-id>
-   synthetiq trust create \
-     --service-account-id <service-account-id> \
+   synthetiq trust create --service-account-id <id> \
      --issuer https://token.actions.githubusercontent.com \
      --subject "repo:<owner>/<repo>:ref:refs/heads/main"
    ```
-
-   The subject caveat from step 3 applies here too, with a different error. If your
-   organization sends ID-qualified claims, the token exchange fails with
-   `invalid_grant: No OIDC trust is configured for this issuer and subject in the
-   specified organization`. Create a second trust on the same service account for the
-   ID-qualified form — one trust per (issuer, subject) pair, both mapping to the same
-   service account:
-
+3. The config, the lockfile, and `_infra/github-ci.json`, committed on a branch:
    ```bash
-   synthetiq trust create \
-     --service-account-id <service-account-id> \
-     --issuer https://token.actions.githubusercontent.com \
-     --subject "repo:<owner>@<org-id>/<repo>@<repo-id>:ref:refs/heads/main"
-   ```
-5. **Fill in** `plan-role-arn`, `apply-role-arn`, and `organization-id` in
-   `.github/workflows/synthetiq-infra.yml`.
-6. **Author the config**:
-   ```bash
+   SYNTHETIQ_NPM_KEY=<your-key> npm install
    npx synthetiq infra init --domain apps.yourcompany.com
-   git add _infra/synthetiq.yaml && git commit -m "infra: initial config"
+   echo '{ "aws_account_id": "111122223333", "organization_id": "<your-org-id>" }' > _infra/github-ci.json
+   git add package-lock.json _infra && git commit -m "infra: initial config"
    ```
 
-Open a PR to see the plan; merge to apply.
+   With roles named differently, pass `plan-role-arn`, `apply-role-arn` and
+   `organization-id` in `synthetiq-infra.yml` instead of writing `_infra/github-ci.json`.
 
 ## Nested layout
 
@@ -93,7 +95,8 @@ your-repo/
 ```
 
 Move `package.json`, `package-lock.json`, `.npmrc`, and `_infra/` together into
-that directory (they resolve as a unit), then make two edits in
+that directory (they resolve as a unit), set `working-directory` in
+`.github/workflows/synthetiq-configure.yml` to it, then make two edits in
 `.github/workflows/synthetiq-infra.yml`:
 
 1. **Set `working-directory`** in the `with:` block to that directory:
