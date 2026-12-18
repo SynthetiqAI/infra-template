@@ -1,0 +1,31 @@
+name: Configure Synthetiq
+
+# Run once, after the synthetiq-bootstrap stack (Launch Stack) is
+# CREATE_COMPLETE. It writes _infra/ from the stack's outputs and pushes the
+# synthetiq-config branch; the job summary links to the Synthetiq trust policy
+# to create and to the pull request to open (see README → Setup).
+on:
+  workflow_dispatch:
+    inputs:
+      aws-account-id:
+        description: AWS account id the bootstrap stack is in
+        required: true
+      organization-id:
+        description: Synthetiq organization id (Synthetiq Console › Settings › Organization)
+        required: true
+
+permissions:
+  id-token: write   # OIDC token for the bootstrap stack's plan role
+  contents: write   # push the config branch
+
+jobs:
+  configure:
+    if: github.repository != 'SynthetiqAI/infra-template'
+    uses: SynthetiqAI/infra-workflow/.github/workflows/configure.yml@v1
+    with:
+      aws-account-id: ${{ inputs.aws-account-id }}
+      organization-id: ${{ inputs.organization-id }}
+      # Nested infra root? Set the same directory as in synthetiq-infra.yml.
+      # working-directory: partner/synthetiq
+    secrets:
+      SYNTHETIQ_NPM_KEY: ${{ secrets.SYNTHETIQ_NPM_KEY }}
