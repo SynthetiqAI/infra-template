@@ -13,6 +13,9 @@ on:
       organization-id:
         description: Synthetiq organization id (Synthetiq Console › Settings › Organization)
         required: true
+      setup-code:
+        description: Setup code from Synthetiq Console's BYOI setup, if you started there (optional)
+        required: false
 
 permissions:
   id-token: write   # OIDC token for the bootstrap stack's plan role
@@ -25,6 +28,7 @@ jobs:
     with:
       aws-account-id: ${{ inputs.aws-account-id }}
       organization-id: ${{ inputs.organization-id }}
+      setup-code: ${{ inputs.setup-code }}
       # Nested infra root? Set the same directory as in synthetiq-infra.yml.
       # working-directory: partner/synthetiq
     secrets:
